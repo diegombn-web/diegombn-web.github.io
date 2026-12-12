@@ -273,6 +273,8 @@ select.in,input.in,textarea.in{min-height:44px;border:1.5px solid var(--line);bo
 .met{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .met .card p{margin:.4em 0}
 .refs{font-size:14px;color:var(--mute)}
+.gloss{margin:0;display:grid;gap:2px}.gloss dt{font-weight:700;margin-top:10px}.gloss dd{margin:0;color:var(--mute);font-size:15px}
+.term{background:none;border:0;padding:0;font:inherit;color:inherit;border-bottom:1.5px dotted currentColor;cursor:help;line-height:inherit}
 .refs li{margin:4px 0}
 </style>
 <section class="tab" id="t-metodo" hidden>
@@ -304,6 +306,7 @@ select.in,input.in,textarea.in{min-height:44px;border:1.5px solid var(--line);bo
       <p><b>Hyrox adaptado:</b> as 8 estações oficiais trocadas por equivalentes do seu equipamento, alternadas com corrida para treinar a "corrida comprometida".</p>
       <p><b>Check-in de prontidão:</b> sono, energia e dor ruins → versão leve do treino do dia.</p></div>
   </div>
+  <div class="card sec" id="glossario"><h3>Glossário</h3><p class="mute small" style="margin-top:0">Toque em qualquer termo sublinhado no app para ver a explicação.</p><dl class="gloss" id="glossList"></dl></div>
   <div class="card sec"><h3>Referências</h3>
     <ol class="refs">
       <li>Schoenfeld BJ, Ogborn D, Krieger JW. Dose-response relationship between weekly resistance training volume and increases in muscle mass. J Sports Sci, 2017.</li>
@@ -863,17 +866,18 @@ function detailHTML(s){
  if(s.steps&&s.steps.length){if(s.metTitle)h+=`<b>${esc(s.metTitle)}</b>`;h+='<ul>'+s.steps.map(x=>x.rep?`<li><b>${x.rep}×</b> ${x.s.map(stepLine).join(' + ')}</li>`:`<li>${stepLine(x)}${x.amrap&&x.info?`<br><span class="mute">${esc(x.info).replace(/\n/g,' · ')}</span>`:''}</li>`).join('')+'</ul>'}
  if(s.cool&&s.cool.length)h+=`<p style="margin:4px 0"><b>Volta à calma</b> <span class="mute">(opcional, ≈ ${Math.round(C.stepsDur(s.cool)/60)} min)</span><br><span class="mute">${lst(s.cool)}</span></p>`;
  h+=`<p class="mute" style="margin:6px 0 0">${esc(s.why||'')}</p>`;
- return h;
+ return gl(h);
 }
 function renderWeek(){
  const P=S.profile;PLAN=C.weekPlan(P,S.planStart,new Date());
  const w=PLAN.week,today=C.iso(new Date());
  $('#meso').innerHTML=`<div class="mute small">Ciclo de 5 semanas</div><div class="num">Semana ${w}</div><div class="mbar">${[1,2,3,4,5].map(i=>`<span class="${i===5?(i<=w?'dl':''):i<=w?'on':''}"></span>`).join('')}</div><div>${PLAN.deload?'<b>Deload:</b> volume reduzido para recuperar e voltar mais forte.':w===4?'<b>Pico do ciclo:</b> esforço mais alto (RIR 1). Semana que vem é deload.':w>=3?'<b>Acúmulo:</b> série extra nos exercícios principais.':'<b>Acúmulo:</b> esforço moderado, foco em técnica e cargas de referência.'}</div><div class="small mute" style="margin-top:8px">${PLAN.days.length} treinos · ${PLAN.days.filter(d=>doneOn(d.date,d.code)).length} feitos</div>${P.goal==='emagrecer'?energyHTML(P,false):''}`;
+ $('#meso').innerHTML=gl($('#meso').innerHTML);
  const todays=PLAN.days.filter(d=>d.date===today);
  const td=todays.find(d=>!doneOn(d.date,d.code))||todays[0],next=td||PLAN.days.find(d=>d.date>today);
  const t=$('#today');
  if(next){const s=next.sess,done=doneOn(next.date,next.code);const other=PLAN.days.filter(d=>d.date===next.date&&d.key!==next.key);
-  t.innerHTML=`<div class="small" style="opacity:.75">${td?'Hoje':'Próximo treino · '+DAYL[next.wd]}</div><div class="num">${esc(s.title)}</div><div>${kindChip(s)} <span style="opacity:.8">≈ ${Math.round(s.est/60)} min</span>${done?' <span class="chip ok">Feito ✓</span>':''}</div>${other.length?`<div class="small" style="opacity:.85">+ ${other.map(o=>esc(o.sess.title)).join(', ')} no mesmo dia</div>`:''}<div class="small" style="opacity:.8">${esc(s.why)}</div><div class="row"><button class="btn pri" data-start="${next.key}">${done?'Treinar de novo':'Iniciar treino'}</button><button class="btn" data-fit="${next.key}">Garmin .FIT</button></div>`;
+  t.innerHTML=`<div class="small" style="opacity:.75">${td?'Hoje':'Próximo treino · '+DAYL[next.wd]}</div><div class="num">${esc(s.title)}</div><div>${kindChip(s)} <span style="opacity:.8">≈ ${Math.round(s.est/60)} min</span>${done?' <span class="chip ok">Feito ✓</span>':''}</div>${other.length?`<div class="small" style="opacity:.85">+ ${other.map(o=>esc(o.sess.title)).join(', ')} no mesmo dia</div>`:''}<div class="small" style="opacity:.8">${gl(esc(s.why))}</div><div class="row"><button class="btn pri" data-start="${next.key}">${done?'Treinar de novo':'Iniciar treino'}</button><button class="btn" data-fit="${next.key}">Garmin .FIT</button></div>`;
  } else t.innerHTML=`<div class="num">Semana concluída</div><div style="opacity:.8">Nada mais planejado até segunda. Descanso também faz parte do treino.</div>`;
  const mon=C.parseD(PLAN.monday);let html='';const ov=P.over||{};
  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const ds=C.iso(d),wd=d.getDay(),list=PLAN.days.filter(x=>x.date===ds);
@@ -918,6 +922,33 @@ function editDay(wd){
 }
 function commitProfile(msg){S.updatedAt=Date.now();delete S.fresh;saveLocal();pushProfile();closeModal();renderAll();if(msg)toast(msg)}
 
+/* ---------- glossário ---------- */
+const GLOSS={
+ RIR:['RIR (repetições na reserva)','Quantas repetições você ainda conseguiria fazer ao terminar a série. RIR 2 = parou com 2 de sobra; RIR 0 = falha. O estímulo está perto da falha (RIR 0–3); longe disso a série rende pouco.'],
+ Zonas:['Zonas de intensidade (Z1–Z5)','Faixas de esforço do cardio, pela frequência cardíaca do relógio. Z1 muito leve · Z2 leve, dá para conversar (base aeróbica) · Z3 moderado · Z4 limiar, frases curtas · Z5 forte, poucas palavras. Sem relógio, use a fala como guia.'],
+ Deload:['Deload','Semana de descarga: menos séries e intensidade para o corpo se recuperar e a fadiga acumulada sair. Aqui é a semana 5 de cada ciclo.'],
+ 'Acúmulo':['Acúmulo','Semanas 1 a 4 do ciclo: esforço e volume sobem aos poucos.'],
+ EMOM:['EMOM','"Every minute on the minute": a cada minuto você faz as repetições indicadas e descansa o que sobrar do minuto.'],
+ AMRAP:['AMRAP','"As many rounds as possible": o máximo de rodadas completas no tempo, com técnica boa. Anote o resultado para comparar.'],
+ Metcon:['Metcon','Condicionamento metabólico: circuito curto e intenso que mistura força e cardio.'],
+ Limiar:['Limiar','O ritmo mais forte que você sustenta por 30–60 min. Esforço ~7/10, "confortavelmente difícil".'],
+ 'VO2máx':['VO2máx','Capacidade máxima de usar oxigênio. Treinada com tiros de 1–5 min perto do esforço máximo sustentável.'],
+ 'Sweet spot':['Sweet spot','Na bike, a faixa logo abaixo do limiar: estímulo grande com fadiga moderada.'],
+ sRPE:['sRPE (carga da sessão)','Esforço percebido da sessão (1–10) × minutos. Serve para comparar semanas e evitar saltos grandes de carga.'],
+ '1RM':['1RM','Carga máxima para uma repetição. O app estima a partir das suas séries (fórmula de Epley), sem precisar testar.'],
+ IMC:['IMC','Índice de massa corporal: peso ÷ altura². Faixa saudável 18,5–24,9. Não diferencia músculo de gordura.'],
+ 'Séries de aproximação':['Séries de aproximação','Séries leves antes do primeiro exercício pesado, subindo a carga (~50%, 70%, 85%) com poucas repetições: aquecem sem cansar.'],
+ Educativos:['Educativos de corrida','Exercícios de técnica: skipping (joelho alto), anfersen (calcanhar em direção ao glúteo) e passada com rotação do tronco.'],
+ Hyrox:['Hyrox','Prova de fitness com 8 × (1 km de corrida + 1 estação funcional). Aqui as estações são adaptadas ao seu equipamento.'],
+ Polarizado:['Modelo polarizado','Distribuição do treino de endurance com ~80% do tempo leve e ~20% forte, pouco tempo no meio-termo.'],
+ 'Mobilidade dinâmica':['Mobilidade dinâmica','Movimentos controlados em amplitude crescente, sem segurar a posição. Antes do treino, prepara melhor que alongar parado.'],
+ 'Déficit calórico':['Déficit calórico','Comer menos calorias do que gasta. É o que faz perder gordura; o treino ajuda a criar o déficit e preserva músculo.'],
+ Cadência:['Cadência','Na bike, rotações do pedal por minuto. Cadência alta = pedalar rápido com pouca carga.']
+};
+const GLRE=[[/\bRIR\b/g,'RIR'],[/\b(Z[1-5]|[Zz]ona [1-5]|zonas?\b)/g,'Zonas'],[/\b[Dd]eload\b/g,'Deload'],[/Acúmulo/g,'Acúmulo'],[/\bEMOM\b/g,'EMOM'],[/\bAMRAP\b/g,'AMRAP'],[/\b[Mm]etcon\b/g,'Metcon'],[/\b[Ll]imiar\b/g,'Limiar'],[/VO2máx/g,'VO2máx'],[/[Ss]weet spot/g,'Sweet spot'],[/\bsRPE\b/g,'sRPE'],[/\b1RM\b/g,'1RM'],[/\bIMC\b/g,'IMC'],[/[Ss]éries de aproximação/g,'Séries de aproximação'],[/\b[Ee]ducativos\b/g,'Educativos'],[/\bHyrox\b/g,'Hyrox'],[/\bpolarizado\b/g,'Polarizado'],[/[Mm]obilidade dinâmica/g,'Mobilidade dinâmica'],[/[Dd]éficit calórico/g,'Déficit calórico'],[/\bcadência\b/g,'Cadência']];
+function gl(h){return String(h).split(/(<[^>]+>)/).map(seg=>{if(seg.startsWith('<'))return seg;let out=seg;const marks=[];GLRE.forEach(([re,k])=>{out=out.replace(re,m=>{marks.push(`<button type="button" class="term" data-term="${k}">${m}</button>`);return `\u0001${marks.length-1}\u0002`})});return out.replace(/\u0001(\d+)\u0002/g,(_,i)=>marks[+i])}).join('')}
+function glNode(el){if(el&&!el.dataset.gl){el.innerHTML=gl(el.innerHTML);el.dataset.gl=1}}
+document.addEventListener('click',e=>{const t=e.target.closest('.term');if(!t)return;e.preventDefault();e.stopPropagation();const g=GLOSS[t.dataset.term];if(!g)return;modal(`<h3>${esc(g[0])}</h3><p style="margin-top:0">${esc(g[1])}</p><div class="acts"><button class="btn pri" id="glOk">Entendi</button></div>`);$('#glOk').onclick=closeModal},true);
 /* ---------- modal ---------- */
 function modal(html){$('#dlg').innerHTML=html;$('#modal').hidden=false}
 function closeModal(){$('#modal').hidden=true}
@@ -980,7 +1011,7 @@ function renderWk(){
  const s=W.sess;let h=`<div class="sndrow"><button class="btn sm ghost" id="sndBtn">${SNDL[SND]}</button></div>`;
  if(W.flat.length)h+=stepperHTML();
  if(s.exercises&&s.exercises.length){
-  h+=s.exercises.map((e,i)=>{const x=W.ex[i];return `<div class="ex${W.active===i?' act':''}" data-i="${i}"><div class="h"><div><h3>${esc(e.name)}</h3><div class="rx">${e.sets} × ${e.reps[0]}–${e.reps[1]}${e.time?' s':' reps'} · RIR ${e.rir} · descanso ${C.fmt(e.rest)}</div></div><div class="et" data-et="${i}">${C.fmt(exTime(i)/1000)}</div></div>${x.sg.text?`<div class="sug">${esc(x.sg.text)}</div>`:''}<div class="sethd"><span>#</span><span>kg</span><span>${e.time?'seg':'reps'}</span><span>RIR</span><span></span></div><div class="sets">${x.sets.map((st,j)=>`<div class="set${st.done?' done':''}" data-i="${i}" data-j="${j}"><span class="i">${j+1}</span><input inputmode="decimal" aria-label="Carga em kg, série ${j+1}" data-f="kg" value="${esc(st.kg)}" placeholder="${e.bw?'corpo':'kg'}"><input inputmode="numeric" aria-label="Repetições, série ${j+1}" data-f="reps" value="${esc(st.reps)}" placeholder="${e.reps[0]}–${e.reps[1]}"><select data-f="rir" aria-label="RIR, série ${j+1}">${[0,1,2,3,4,5].map(v=>`<option${String(v)===st.rir?' selected':''}>${v}</option>`).join('')}</select><button class="ck" aria-label="Concluir série ${j+1}">${st.done?'✓':'○'}</button></div>`).join('')}</div></div>`}).join('');
+  h+=s.exercises.map((e,i)=>{const x=W.ex[i];return `<div class="ex${W.active===i?' act':''}" data-i="${i}"><div class="h"><div><h3>${esc(e.name)}</h3><div class="rx">${gl(`${e.sets} × ${e.reps[0]}–${e.reps[1]}${e.time?' s':' reps'} · RIR ${e.rir} · descanso ${C.fmt(e.rest)}`)}</div></div><div class="et" data-et="${i}">${C.fmt(exTime(i)/1000)}</div></div>${x.sg.text?`<div class="sug">${esc(x.sg.text)}</div>`:''}<div class="sethd"><span>#</span><span>kg</span><span>${e.time?'seg':'reps'}</span><span>${gl('RIR')}</span><span></span></div><div class="sets">${x.sets.map((st,j)=>`<div class="set${st.done?' done':''}" data-i="${i}" data-j="${j}"><span class="i">${j+1}</span><input inputmode="decimal" aria-label="Carga em kg, série ${j+1}" data-f="kg" value="${esc(st.kg)}" placeholder="${e.bw?'corpo':'kg'}"><input inputmode="numeric" aria-label="Repetições, série ${j+1}" data-f="reps" value="${esc(st.reps)}" placeholder="${e.reps[0]}–${e.reps[1]}"><select data-f="rir" aria-label="RIR, série ${j+1}">${[0,1,2,3,4,5].map(v=>`<option${String(v)===st.rir?' selected':''}>${v}</option>`).join('')}</select><button class="ck" aria-label="Concluir série ${j+1}">${st.done?'✓':'○'}</button></div>`).join('')}</div></div>`}).join('');
  }
  h+=`<p class="mute small">${esc(s.why||'')}</p>`;
  $('#wkBody').innerHTML=h;
@@ -997,9 +1028,9 @@ function updateStepper(){
  $('#stpGo').hidden=false;
  const el=stepEl()/1000;
  $('#stpRound').textContent=`${x.sec?x.sec+' · ':''}passo ${W.cur+1} de ${W.flat.length}${x.round?' · rodada '+x.round:''}`;
- $('#stpCur').textContent=x.n;
+ $('#stpCur').innerHTML=gl(esc(x.n));
  const tgt=x.p?`Ritmo alvo ${C.paceFmt(x.p[0])}–${C.paceFmt(x.p[1])}/km`:x.z?`Zona ${x.z} de frequência cardíaca`:'';
- $('#stpInfo').textContent=[(!W.running&&!W.stepAcc&&x.hold)?x.hold:'',tgt,x.info].filter(Boolean).join('\n');
+ $('#stpInfo').innerHTML=gl(esc([(!W.running&&!W.stepAcc&&x.hold)?x.hold:'',tgt,x.info].filter(Boolean).join('\n')));
  if(x.k==='t'){$('#stpBig').textContent=C.fmt(Math.ceil(x.v-el));$('#stpBar').style.width=Math.min(100,el/x.v*100)+'%'}
  else{$('#stpBig').textContent=C.fmt(el);$('#stpBar').style.width='0%'}
  $('#stpGo').textContent=x.k==='t'?(W.running?'Pausar':'Iniciar'):(W.running?'Concluí ✓':'Iniciar');
@@ -1102,7 +1133,7 @@ function energyHTML(P,full){
   if(E.minor||E.under)h+=`<div class="goalbox">${E.minor?'Para menores de 18 anos':'Com IMC abaixo de 18,5'} o app não calcula déficit calórico. Converse com um médico ou nutricionista antes de buscar perda de peso.</div>`;
   else h+=`<div class="goalbox"><b>Meta para emagrecer:</b> ${k(E.target[0])}–${k(E.target[1])} kcal/dia · proteína ${E.prot[0]}–${E.prot[1]} g/dia<br><span class="small mute">Perda esperada de ${C.fmtKg(E.loss[0])}–${C.fmtKg(E.loss[1])} kg/semana. É uma estimativa: se em 3 semanas a balança não mexer, reduza ~150 kcal. Para um plano alimentar individual, procure um nutricionista.</span></div>`;
  }
- return h;
+ return gl(h);
 }
 function fmtDate(ds){const d=C.parseD(ds);return `${DAYS[d.getDay()]} ${C.pad(d.getDate())}/${C.pad(d.getMonth()+1)}`}
 $('#histTbl').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const id=b.dataset.del;modal(`<h3>Apagar este treino?</h3><p>Ele sai do histórico e dos gráficos.</p><div class="acts"><button class="btn" id="dNo">Cancelar</button><button class="btn pri" id="dYes">Apagar</button></div>`);$('#dNo').onclick=closeModal;$('#dYes').onclick=()=>{S.sessions=S.sessions.filter(s=>s.id!==id);delSession(id);saveLocal();closeModal();renderAll()}});
@@ -1150,6 +1181,8 @@ $('#bkIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j
  S.profile=j.profile;S.planStart=j.planStart||S.planStart;if(Array.isArray(j.weights)){const m=new Map((S.weights||[]).map(x=>[x.date,x]));j.weights.forEach(x=>x&&x.date&&m.set(x.date,x));S.weights=[...m.values()].sort((a,b)=>a.date<b.date?-1:1)}S.updatedAt=Date.now();delete S.fresh;saveLocal();pushProfile();renderAll();toast(`Backup importado: ${n} treinos novos.`)}catch(err){toast('Arquivo de backup inválido.')}e.target.value=''};
 
 function renderAll(){renderWeek();renderProfile();if(!$('#t-evo').hidden)renderEvo()}
+document.querySelectorAll('#t-evo .card p.mute,#volNote').forEach(glNode);
+$('#glossList').innerHTML=Object.keys(GLOSS).sort((a,b)=>GLOSS[a][0].localeCompare(GLOSS[b][0],'pt')).map(k=>`<dt>${esc(GLOSS[k][0])}</dt><dd>${esc(GLOSS[k][1])}</dd>`).join('');
 renderAll();setSync('checking');showTab(location.hash.slice(1)||'semana');
 initSync();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}

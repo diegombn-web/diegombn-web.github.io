@@ -85,6 +85,7 @@ summary{min-height:44px;display:flex;align-items:center;gap:6px}
 .today .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:600}
 .btn.pri{background:var(--red);border-color:var(--red);color:var(--on)}
+a.btn{text-decoration:none;color:inherit}a.btn.pri{color:var(--on)}
 .btn.ghost{background:transparent}
 .today .btn{border-color:transparent}
 .today .btn:not(.pri){background:rgba(127,127,127,.25);color:inherit}
@@ -273,6 +274,9 @@ select.in,input.in,textarea.in{min-height:44px;border:1.5px solid var(--line);bo
 .met{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .met .card p{margin:.4em 0}
 .refs{font-size:14px;color:var(--mute)}
+.howsvg{width:100%;max-width:340px;aspect-ratio:1;display:block;margin:4px auto 8px;background:var(--panel);border-radius:14px}
+.cues{margin:6px 0 0;padding-left:20px}.cues li{margin:4px 0}
+.howbtn{min-height:36px;padding:2px 10px;font-size:14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surf);font-weight:600;color:var(--red);margin-top:6px}
 .gloss{margin:0;display:grid;gap:2px}.gloss dt{font-weight:700;margin-top:10px}.gloss dd{margin:0;color:var(--mute);font-size:15px}
 .term{background:none;border:0;padding:0;font:inherit;color:inherit;border-bottom:1.5px dotted currentColor;cursor:help;line-height:inherit}
 .refs li{margin:4px 0}
@@ -791,6 +795,266 @@ return {energy,pad,iso,parseD,monday,fmt,paceFmt,EQ,EX,MUS,defaultProfile,weekPl
 })();
 </script>
 
+<script id="anim">
+/* Motor de animação: boneco de perfil, keyframes de ângulos absolutos + IK de 2 ossos */
+var ANIM=(function(){
+const L={shin:44,thigh:44,torso:54,neck:7,head:9,ua:28,fa:27,foot:13};
+const GY=142;
+const rad=a=>a*Math.PI/180,dir=a=>[Math.cos(rad(a)),-Math.sin(rad(a))];
+const add=(p,a,l)=>{const d=dir(a);return [p[0]+d[0]*l,p[1]+d[1]*l]};
+const sub=(p,a,l)=>{const d=dir(a);return [p[0]-d[0]*l,p[1]-d[1]*l]};
+function ik(a,t,l1,l2,bend){
+ const dx=t[0]-a[0],dy=t[1]-a[1];let d=Math.hypot(dx,dy);d=Math.min(d,l1+l2-0.01);d=Math.max(d,Math.abs(l1-l2)+0.01);
+ const base=Math.atan2(dy,dx),c=Math.acos((l1*l1+d*d-l2*l2)/(2*l1*d));const ang=base+(bend||1)*c;
+ return [a[0]+Math.cos(ang)*l1,a[1]+Math.sin(ang)*l1];
+}
+function solve(k){
+ let hip,kn,an,kn2,an2;
+ const th2=k.th2??k.th,sh2=k.sh2??k.sh;
+ if(k.anchor==='hip'){hip=[k.ax,k.ay];
+  if(k.foot){an=k.foot;kn=ik(hip,an,L.thigh,L.shin,k.kb??-1);if(k.foot2){an2=k.foot2;kn2=ik(hip,an2,L.thigh,L.shin,k.kb??-1)}else if(k.th2!=null){kn2=add(hip,k.th2,L.thigh);an2=add(kn2,k.sh2??k.th2,L.shin)}else{an2=an;kn2=kn}}
+  else{kn=add(hip,k.th,L.thigh);an=add(kn,k.sh,L.shin);kn2=add(hip,th2,L.thigh);an2=add(kn2,sh2,L.shin)}
+ } else {an=[k.ax,k.ay];kn=sub(an,k.sh,L.shin);hip=sub(kn,k.th,L.thigh);
+  if(k.ax2!=null){an2=[k.ax2,k.ay2??k.ay];kn2=sub(an2,sh2,L.shin);hip=hip}else{kn2=add(hip,th2,L.thigh);an2=add(kn2,sh2,L.shin)}
+  if(k.ax2!=null){kn2=ik(hip,an2,L.thigh,L.shin,k.kb2??-1)}
+ }
+ const sh=add(hip,k.tr,L.torso),neck=add(sh,k.tr+(k.hd||0),L.neck),head=add(neck,k.tr+(k.hd||0),L.head);
+ let el,wr,el2,wr2;
+ if(k.hr){wr=[sh[0]+k.hr[0],sh[1]+k.hr[1]];el=ik(sh,wr,L.ua,L.fa,k.eb??1);if(k.hr2){wr2=[sh[0]+k.hr2[0],sh[1]+k.hr2[1]];el2=ik(sh,wr2,L.ua,L.fa,k.eb??1)}else if(k.hand2){wr2=k.hand2;el2=ik(sh,wr2,L.ua,L.fa,k.eb2??k.eb??1)}else if(k.ua2!=null){el2=add(sh,k.ua2,L.ua);wr2=add(el2,k.fa2??k.ua2,L.fa)}else{wr2=wr;el2=el}}
+ else if(k.hand){wr=k.hand;el=ik(sh,wr,L.ua,L.fa,k.eb??1);wr2=k.hand2||wr;el2=ik(sh,wr2,L.ua,L.fa,k.eb??1)}
+ else{el=add(sh,k.ua,L.ua);wr=add(el,k.fa,L.fa);if(k.hand2){wr2=k.hand2;el2=ik(sh,wr2,L.ua,L.fa,k.eb2??1)}else{el2=add(sh,k.ua2??k.ua,L.ua);wr2=add(el2,k.fa2??k.fa,L.fa)}}
+ const fd=k.fd??0,toe=add(an,fd,L.foot),toe2=add(an2,k.fd2??fd,L.foot);
+ return {hip,kn,an,kn2,an2,sh,neck,head,el,wr,el2,wr2,toe,toe2};
+}
+const ease=t=>0.5-0.5*Math.cos(Math.PI*t);
+const lerpA=(a,b,t)=>{let d=((b-a+540)%360)-180;return a+d*t};
+function mix(a,b,t){const o={};for(const key in b){const va=a[key],vb=b[key];
+ if(typeof vb==='number'&&typeof va==='number')o[key]=/^(ax|ay|ax2|ay2)$/.test(key)?va+(vb-va)*t:lerpA(va,vb,t);
+ else if(Array.isArray(vb)&&Array.isArray(va))o[key]=[va[0]+(vb[0]-va[0])*t,va[1]+(vb[1]-va[1])*t];
+ else o[key]=t<0.5&&va!==undefined?va:vb}
+ for(const key in a)if(!(key in o))o[key]=a[key];return o}
+function poseAt(ex,ms){
+ const K=ex.k;const seg=K.map(k=>(k.d||700)+(k.hold||0));const tot=seg.reduce((x,y)=>x+y,0);let t=ms%tot;
+ for(let i=0;i<K.length;i++){const a=K[i],b=K[(i+1)%K.length],d=b.d||700,h=a.hold||0;
+  if(t<h)return a;t-=h;if(t<d)return mix(a,b,ease(t/d));t-=d;}
+ return K[0];
+}
+function line(p,q,w,c,o){return `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"${o?` opacity="${o}"`:''}/>`}
+function propSVG(pr,J,acc){
+ const at=pr.at==='back'?[J.sh[0]-4,J.sh[1]+2]:pr.at==='hand2'?J.wr2:pr.at==='hip'?[J.hip[0]+2,J.hip[1]-10]:J.wr;
+ if(pr.t==='bar')return `<circle cx="${at[0]}" cy="${at[1]}" r="15" fill="none" stroke="${acc}" stroke-width="5"/><circle cx="${at[0]}" cy="${at[1]}" r="3" fill="${acc}"/>`;
+ if(pr.t==='db')return `<rect x="${at[0]-7}" y="${at[1]-5}" width="14" height="10" rx="3" fill="${acc}"/>`;
+ if(pr.t==='kb')return `<path d="M${at[0]-5} ${at[1]+1} a5 5 0 0 1 10 0" fill="none" stroke="${acc}" stroke-width="2.5"/><circle cx="${at[0]}" cy="${at[1]+9}" r="8" fill="${acc}"/>`;
+ return '';
+}
+function staticSVG(s,ink,acc){let g='';
+ for(const x of s){
+  if(x.t==='bench')g+=`<rect x="${x.x}" y="${x.y}" width="${x.w}" height="7" rx="3" fill="${ink}" opacity=".55"/><line x1="${x.x+8}" y1="${x.y+7}" x2="${x.x+8}" y2="${GY}" stroke="${ink}" stroke-width="3" opacity=".45"/><line x1="${x.x+x.w-8}" y1="${x.y+7}" x2="${x.x+x.w-8}" y2="${GY}" stroke="${ink}" stroke-width="3" opacity=".45"/>`;
+  if(x.t==='pullbar')g+=`<line x1="${x.x-25}" y1="${x.y}" x2="${x.x+25}" y2="${x.y}" stroke="${acc}" stroke-width="4" stroke-linecap="round"/>`;
+  if(x.t==='box')g+=`<rect x="${x.x}" y="${x.y}" width="${x.w}" height="${GY-x.y}" rx="3" fill="${ink}" opacity=".35"/>`;
+  if(x.t==='line')g+=`<line x1="${x.x1}" y1="${x.y1}" x2="${x.x2}" y2="${x.y2}" stroke="${ink}" stroke-width="${x.w||5}" stroke-linecap="round" opacity=".45"/>`;
+  if(x.t==='bike')g+=`<circle cx="52" cy="124" r="17" fill="none" stroke="${ink}" stroke-width="3" opacity=".4"/><path d="M52 124 L92 72 M92 72 L100 118 L52 124 M92 72 L142 66 L146 56 M142 66 L150 124" fill="none" stroke="${ink}" stroke-width="4" stroke-linecap="round" opacity=".45"/><circle cx="100" cy="118" r="14" fill="none" stroke="${acc}" stroke-width="2" opacity=".6"/><rect x="80" y="66" width="22" height="5" rx="2" fill="${ink}" opacity=".6"/><line x1="40" y1="141" x2="160" y2="141" stroke="${ink}" stroke-width="5" opacity=".35"/>`;
+  if(x.t==='rower')g+=`<line x1="18" y1="132" x2="186" y2="132" stroke="${ink}" stroke-width="5" opacity=".4"/><line x1="158" y1="132" x2="158" y2="110" stroke="${ink}" stroke-width="5" opacity=".45"/><rect x="162" y="92" width="20" height="40" rx="5" fill="${ink}" opacity=".35"/>`;
+  if(x.t==='wall')g+=`<line x1="${x.x}" y1="20" x2="${x.x}" y2="${GY}" stroke="${ink}" stroke-width="3" opacity=".4"/>`;
+ } return g}
+function frame(ex,ms,ink,acc){
+ const k=poseAt(ex,ms),J=solve(k),far=0.42;let g=`<line x1="4" y1="${GY+1}" x2="196" y2="${GY+1}" stroke="${ink}" stroke-width="2" opacity=".25"/>`;
+ g+=staticSVG(ex.s||[],ink,acc);
+ g+=line(J.sh,J.el2,7,ink,far)+line(J.el2,J.wr2,6,ink,far);
+ g+=line(J.hip,J.kn2,9,ink,far)+line(J.kn2,J.an2,8,ink,far)+line(J.an2,J.toe2,5,ink,far);
+ g+=line(J.hip,J.sh,12,ink)+line(J.sh,J.neck,6,ink)+`<circle cx="${J.head[0].toFixed(1)}" cy="${J.head[1].toFixed(1)}" r="${L.head}" fill="${ink}"/>`;
+ g+=line(J.hip,J.kn,9,ink)+line(J.kn,J.an,8,ink)+line(J.an,J.toe,5,ink);
+ for(const pr of (k.p||ex.p||[]))g+=propSVG(pr,J,acc);
+ g+=line(J.sh,J.el,7,ink)+line(J.el,J.wr,6,ink);
+ return g;
+}
+return {frame,solve,poseAt,GY};
+})();
+
+var MOVES=(function(){
+const S=o=>Object.assign({anchor:'foot',ax:100,ay:142,sh:270,th:270,tr:90,ua:270,fa:270},o);
+const SUP=o=>Object.assign({anchor:'hip',ax:112,ay:134,tr:180,th:0,sh:0,ua:0,fa:0},o); // deitado de costas, cabeça à esquerda
+const Q=o=>Object.assign({anchor:'hip',ax:72,ay:98,th:270,sh:180,tr:0,ua:270,fa:270,hand:[126,142],hd:-20},o); // quatro apoios
+const PL=(a,o)=>Object.assign({anchor:'foot',ax:22,ay:142,sh:180+a,th:180+a,tr:a,fd:0},o); // prancha/flexão com corpo a "a" graus
+const BAR={t:'bar',at:'hand'},DB={t:'db',at:'hand'},DB2={t:'db',at:'hand2'},KB={t:'kb',at:'hand'},KB2={t:'kb',at:'hand2'};
+const BENCH={t:'bench',x:40,y:111,w:112};
+const run=(o)=>[
+ Object.assign({anchor:'hip',ax:100,ay:56,tr:84,th:300,sh:262,th2:238,sh2:196,ua:235,fa:300,ua2:300,fa2:25,d:330},o||{}),
+ Object.assign({anchor:'hip',ax:100,ay:52,tr:84,th:238,sh:196,th2:300,sh2:262,ua:300,fa:25,ua2:235,fa2:300,d:330},o||{})];
+const M={
+ /* ---------- força ---------- */
+ agach:{p:[{t:'bar',at:'back'}],cues:['Pés na largura dos ombros, pontas levemente para fora','Joelhos acompanham a direção dos pés','Peito aberto e coluna neutra; desça até a coxa ficar paralela ao chão'],
+  k:[S({ax:110,ua:205,fa:55,d:900,hold:300}),S({ax:110,sh:248,th:8,tr:58,ua:173,fa:23,d:1300,hold:200})]},
+ hack:{s:[{t:"line",x1:114,y1:-14,x2:86,y2:126,w:6}],cues:['Costas e quadril apoiados no encosto o tempo todo','Pés no meio da plataforma, na largura dos ombros','Desça até ~90° no joelho sem tirar o quadril do encosto'],
+  k:[S({ax:118,tr:100,ua:250,fa:80,d:900,hold:300}),S({ax:118,sh:245,th:15,tr:72,ua:210,fa:60,d:1200,hold:200})]},
+ goblet:{p:[KB],cues:['Kettlebell ou halter junto ao peito, cotovelos para baixo','Desça entre as pernas mantendo o tronco alto','Empurre o chão com o pé inteiro para subir'],
+  k:[S({ax:105,hr:[12,14],eb:-1,d:900,hold:250}),S({ax:105,sh:246,th:10,tr:68,hr:[12,14],eb:-1,d:1200,hold:200})]},
+ bulgaro:{s:[{t:'bench',x:20,y:111,w:60}],p:[DB],cues:['Peito do pé de trás apoiado no banco','Tronco levemente inclinado à frente','Desça até o joelho de trás quase tocar o chão; empurre com o calcanhar da frente'],
+  k:[S({ax:128,th2:250,sh2:175,d:900,hold:200}),S({ax:128,sh:250,th:14,tr:80,th2:262,sh2:162,d:1100,hold:150})]},
+ afundo:{p:[DB],cues:['Passo longo à frente, tronco alto','Desça até os dois joelhos formarem ~90°','Volte empurrando com o pé da frente e alterne as pernas'],
+  k:[S({ax:126,sh:268,th:290,th2:248,sh2:250,d:900,hold:150}),S({ax:126,sh:262,th:8,tr:88,th2:262,sh2:185,d:1000,hold:150})]},
+ terra:{p:[BAR],cues:['Barra encostada na canela, pés sob a barra','Coluna neutra e peito aberto; empurre o chão com as pernas','Suba mantendo a barra colada ao corpo e termine com o glúteo contraído'],
+  k:[S({ax:104,sh:258,th:318,tr:38,ua:268,fa:268,d:1100,hold:200}),S({ax:104,d:1000,hold:300})]},
+ rdl:{p:[BAR],cues:['Joelhos levemente flexionados e fixos','Empurre o quadril para trás deslizando a barra pelas coxas','Desça até sentir o posterior alongar, sem arredondar as costas'],
+  k:[S({ax:108,sh:272,th:280,d:900,hold:200}),S({ax:108,sh:268,th:292,tr:22,d:1200,hold:200})]},
+ rdlh:{p:[DB],cues:['Halteres junto às coxas, joelhos levemente flexionados','Quadril para trás, coluna neutra','Suba contraindo o glúteo'],
+  k:[S({ax:108,sh:272,th:280,d:900,hold:200}),S({ax:108,sh:268,th:292,tr:22,d:1200,hold:200})]},
+ hipthrust:{s:[{t:'bench',x:30,y:104,w:56}],p:[{t:'bar',at:'hip'}],cues:['Parte alta das costas apoiada no banco','Pés firmes, canelas verticais no alto','Suba até o quadril alinhar com tronco e coxas; segure 1 s contraindo o glúteo'],
+  k:[SUP({ax:118,ay:128,tr:152,foot:[150,142],ua:350,fa:350,d:900,hold:150}),SUP({ax:126,ay:100,tr:180,foot:[150,142],ua:350,fa:350,d:900,hold:400})]},
+ elevpelvica:{cues:['Deitado, um pé apoiado e a outra perna estendida','Suba o quadril empurrando o calcanhar no chão','Não arqueie a lombar; a força vem do glúteo'],
+  k:[SUP({ax:110,ay:134,foot:[140,142],th2:30,sh2:30,ua:350,fa:0,d:900,hold:150}),SUP({ax:112,ay:114,tr:200,foot:[140,142],th2:20,sh2:20,ua:345,fa:0,d:900,hold:400})]},
+ supino:{s:[BENCH],p:[BAR],cues:['Escápulas juntas e para baixo, pés firmes no chão','Desça a barra controlando até tocar a parte baixa do peito','Cotovelos a ~45° do tronco; empurre até estender os braços'],
+  k:[SUP({ax:122,ay:104,th:8,sh:268,hr:[4,-54],eb:1,d:900,hold:250}),SUP({ax:122,ay:104,th:8,sh:268,hr:[10,-19],eb:1,d:1200,hold:150})]},
+ supinoh:{s:[BENCH],p:[DB],cues:['Halteres alinhados ao peito, punhos firmes','Desça até os cotovelos passarem levemente da linha do corpo','Empurre aproximando os halteres no alto'],
+  k:[SUP({ax:122,ay:104,th:8,sh:268,hr:[4,-54],eb:1,d:900,hold:250}),SUP({ax:122,ay:104,th:8,sh:268,hr:[12,-14],eb:1,d:1200,hold:150})]},
+ supinoinc:{s:[{t:'line',x1:124,y1:114,x2:62,y2:80,w:7},{t:'line',x1:110,y1:116,x2:110,y2:142,w:3}],p:[DB],cues:['Banco inclinado a 30–45°','Desça os halteres até a linha da parte alta do peito','Empurre para cima e levemente para dentro'],
+  k:[SUP({ax:120,ay:108,tr:150,th:5,sh:268,hr:[8,-54],eb:1,d:900,hold:250}),SUP({ax:120,ay:108,tr:150,th:5,sh:268,hr:[14,-16],eb:1,d:1200,hold:150})]},
+ flexao:{cues:['Mãos um pouco mais abertas que os ombros','Corpo reto da cabeça aos pés, abdômen firme','Desça o peito até perto do chão e empurre'],
+  k:[PL(23,{hand:[152,142],eb:-1,d:800,hold:200}),PL(7,{hand:[152,142],eb:-1,d:900,hold:100})]},
+ desenv:{p:[BAR],cues:['Barra apoiada à frente dos ombros, glúteo e abdômen firmes','Empurre em linha reta, tirando a cabeça do caminho','Termine com os braços estendidos e a barra sobre o meio do pé'],
+  k:[S({hr:[9,-3],eb:-1,d:900,hold:200}),S({hr:[2,-54],eb:-1,d:900,hold:250})]},
+ desenvh:{p:[DB],cues:['Halteres na altura dos ombros','Empurre para cima sem arquear a lombar','Desça controlando até a altura das orelhas'],
+  k:[S({hr:[9,-3],eb:-1,d:900,hold:200}),S({hr:[2,-54],eb:-1,d:900,hold:250})]},
+ kbpress:{p:[KB],cues:['Kettlebell apoiado no antebraço, na posição de rack','Empurre para cima girando levemente o punho','Abdômen firme, sem inclinar o tronco'],
+  k:[S({hr:[9,-3],eb:-1,d:900,hold:200}),S({hr:[2,-54],eb:-1,d:900,hold:250})]},
+ pike:{cues:['Quadril alto, corpo em "V" invertido','Dobre os cotovelos levando a cabeça em direção ao chão','Empurre de volta estendendo os braços'],
+  k:[{anchor:'foot',ax:52,ay:142,sh:240,th:240,tr:300,hand:[138,142],eb:-1,hd:-10,d:900,hold:200},{anchor:'foot',ax:52,ay:142,sh:240,th:240,tr:284,hand:[138,142],eb:-1,hd:-10,d:900,hold:100}]},
+ remada:{p:[BAR],cues:['Tronco inclinado ~45°, costas neutras','Puxe a barra em direção ao umbigo levando os cotovelos para trás','Desça controlando, sem levantar o tronco'],
+  k:[S({ax:108,sh:268,th:288,tr:32,d:800,hold:150}),S({ax:108,sh:268,th:288,tr:32,ua:200,fa:300,d:800,hold:250})]},
+ remadah:{s:[{t:'bench',x:118,y:111,w:70}],p:[DB],cues:['Mão e joelho do mesmo lado apoiados no banco','Puxe o halter em direção ao quadril','Ombro longe da orelha; desça até estender o braço'],
+  k:[S({ax:76,sh:268,th:292,tr:12,hand2:[150,111],d:800,hold:150}),S({ax:76,sh:268,th:292,tr:12,ua:200,fa:300,hand2:[150,111],d:800,hold:250})]},
+ remadakb:{p:[KB],cues:['Tronco inclinado, kettlebell abaixo dos ombros','Puxe levando o cotovelo junto ao corpo','Controle a descida'],
+  k:[S({ax:108,sh:268,th:288,tr:32,d:800,hold:150}),S({ax:108,sh:268,th:288,tr:32,ua:200,fa:300,d:800,hold:250})]},
+ barrafixa:{s:[{t:'pullbar',x:112,y:-24}],cues:['Pegada pronada um pouco mais aberta que os ombros','Puxe levando o peito em direção à barra, ombros para baixo','Desça até estender os braços, sem balançar'],
+  k:[{anchor:'hip',ax:106,ay:74,tr:92,th:262,sh:255,hand:[112,-24],eb:-1,d:1000,hold:250},{anchor:'hip',ax:106,ay:42,tr:92,th:262,sh:255,hand:[112,-24],eb:-1,d:900,hold:250}]},
+ pullover:{s:[BENCH],p:[DB],cues:['Deitado, halter acima do peito com braços quase estendidos','Leve o halter para trás da cabeça alongando as costas','Volte puxando com as costas, não com os braços'],
+  k:[SUP({ax:122,ay:104,th:8,sh:268,ua:88,fa:92,d:1000,hold:150}),SUP({ax:122,ay:104,th:8,sh:268,ua:165,fa:172,d:1100,hold:150})]},
+ rosca:{p:[BAR],cues:['Cotovelos colados ao corpo','Suba a barra sem balançar o tronco','Desça devagar até quase estender'],
+  k:[S({ua:268,fa:270,d:900,hold:150}),S({ua:268,fa:100,d:800,hold:250})]},
+ roscah:{p:[DB,DB2],cues:['Cotovelos fixos ao lado do corpo','Gire a palma para cima ao subir','Alterne os braços com descida controlada'],
+  k:[S({ua:268,fa:100,ua2:270,fa2:270,d:800,hold:150}),S({ua:268,fa:270,ua2:270,fa2:100,d:800,hold:150})]},
+ roscakb:{p:[KB],cues:['Segure pela alça com os cotovelos colados','Suba sem balançar','Desça controlando'],
+  k:[S({ua:268,fa:270,d:900,hold:150}),S({ua:268,fa:100,d:800,hold:250})]},
+ testa:{s:[BENCH],p:[BAR],cues:['Braços apontados para o teto, um pouco inclinados para trás','Dobre só os cotovelos levando a barra em direção à testa','Estenda sem mexer os ombros'],
+  k:[SUP({ax:122,ay:104,th:8,sh:268,ua:100,fa:100,d:800,hold:150}),SUP({ax:122,ay:104,th:8,sh:268,ua:100,fa:200,d:900,hold:150})]},
+ frances:{p:[DB],cues:['Halter acima da cabeça, cotovelos apontando para cima','Desça o halter atrás da cabeça','Estenda os braços sem abrir os cotovelos'],
+  k:[S({ua:95,fa:92,d:800,hold:150}),S({ua:95,fa:255,d:900,hold:150})]},
+ mergulho:{s:[{t:'bench',x:24,y:111,w:66}],cues:['Mãos no banco atrás do corpo, dedos para a frente','Desça dobrando os cotovelos até ~90°','Empurre de volta sem subir os ombros'],
+  k:[{anchor:'hip',ax:98,ay:96,tr:96,foot:[160,142],hand:[84,110],eb:1,d:900,hold:150},{anchor:'hip',ax:96,ay:122,tr:92,foot:[160,142],hand:[84,110],eb:1,d:900,hold:150}]},
+ elevlat:{p:[DB,DB2],cues:['Halteres ao lado do corpo, cotovelos levemente flexionados','Eleve os braços pelos lados até a altura dos ombros','Desça devagar, sem balançar o tronco'],
+  k:[S({ua:275,fa:275,ua2:265,fa2:265,d:800,hold:150}),S({ua:5,fa:5,ua2:175,fa2:175,d:900,hold:250})]},
+ pant:{p:[DB],cues:['Em pé, de preferência com a ponta dos pés num degrau','Suba o máximo nas pontas e segure 1 s','Desça até alongar a panturrilha'],
+  k:[S({d:700,hold:150}),S({ay:132,fd:322,d:700,hold:300})]},
+ prancha:{cues:['Antebraços no chão, cotovelos abaixo dos ombros','Corpo reto: contraia abdômen e glúteo','Respire sem deixar o quadril cair'],
+  k:[PL(13,{hand:[148,142],eb:-1,hd:-5,d:1500}),PL(12,{hand:[148,142],eb:-1,hd:-5,d:1500})]},
+ pranchalat:{p:[],cues:['Apoio no antebraço e na lateral do pé','Quadril alto, corpo em linha reta','Segure o tempo e troque de lado'],
+  k:[PL(20,{hand:[136,142],eb:-1,ua2:60,fa2:60,d:1500}),PL(18,{hand:[136,142],eb:-1,ua2:60,fa2:60,d:1500})]},
+ deadbug:{cues:['Deitado, lombar encostada no chão','Estenda braço e perna opostos devagar','Volte e alterne, sem tirar a lombar do chão'],
+  k:[SUP({th:88,sh:0,th2:88,sh2:0,ua:90,fa:90,ua2:90,fa2:90,d:800,hold:150}),SUP({th:12,sh:10,th2:88,sh2:0,ua:90,fa:90,ua2:168,fa2:170,d:900,hold:200})]},
+ hollow:{cues:['Lombar colada no chão','Braços acima da cabeça e pernas estendidas, ambos fora do chão','Segure a posição respirando curto'],
+  k:[SUP({tr:166,th:16,sh:16,ua:160,fa:165,d:1400}),SUP({tr:164,th:20,sh:20,ua:158,fa:163,d:1400})]},
+ /* ---------- condicionamento ---------- */
+ kbswing:{p:[KB],cues:['Movimento de quadril: empurre o quadril para trás','Braços soltos; o quadril lança o kettlebell','No alto, glúteo contraído e corpo reto'],
+  k:[S({ax:112,sh:272,th:272,ua:-2,fa:-2,d:650,hold:150}),S({ax:112,sh:262,th:292,tr:28,ua:262,fa:252,d:650,hold:60})]},
+ agachpc:{cues:['Pés na largura dos ombros','Braços à frente para equilibrar','Desça fundo com o peito aberto'],
+  k:[S({ax:105,ua:350,fa:350,d:800,hold:150}),S({ax:105,sh:244,th:12,tr:62,ua:5,fa:5,d:1000,hold:150})]},
+ burpee:{cues:['Agache e apoie as mãos no chão','Jogue os pés para trás até a prancha','Volte os pés, levante e salte com os braços para cima'],
+  k:[{anchor:'hip',ax:96,ay:54,tr:90,foot:[100,142],hand:[100,104],d:450},
+     {anchor:'hip',ax:84,ay:106,tr:48,foot:[100,142],hand:[128,142],d:450},
+     {anchor:'hip',ax:74,ay:118,tr:16,foot:[22,142],hand:[128,142],d:450,hold:100},
+     {anchor:'hip',ax:84,ay:106,tr:48,foot:[100,142],hand:[128,142],d:450},
+     {anchor:'hip',ax:96,ay:40,tr:92,foot:[100,126],hand:[108,-20],d:450}]},
+ polichinelo:{cues:['Salte abrindo pernas e braços ao mesmo tempo','Braços sobem até acima da cabeça','Aterrisse suave na ponta dos pés'],
+  k:[S({d:350}),S({ay:140,sh:285,th:285,th2:255,sh2:255,ua:100,fa:100,ua2:80,fa2:80,d:350})]},
+ thruster:{p:[DB],cues:['Halteres ou kettlebell nos ombros','Agache e, na subida, use o impulso para empurrar acima da cabeça','Desça os pesos aos ombros e repita'],
+  k:[S({hr:[9,-3],eb:-1,d:700}),S({sh:246,th:10,tr:70,hr:[9,-3],eb:-1,d:700}),S({hr:[2,-54],eb:-1,d:600,hold:150})]},
+ farmer:{p:[KB,KB2],cues:['Um peso em cada mão, braços estendidos','Ombros para trás, tronco alto','Passos curtos e firmes'],
+  k:run({ay:56,th:290,sh:270,th2:250,sh2:250,ua:268,fa:268,ua2:272,fa2:272,d:450}).map((k,i)=>Object.assign(k,i?{th:250,sh:250,th2:290,sh2:270}:{},{ua:268,fa:268,ua2:272,fa2:272,ay:55}))},
+ afundokb:{p:[KB],cues:['Kettlebell ou anilha junto ao peito','Passo à frente e desça até o joelho de trás quase tocar o chão','Alterne as pernas mantendo o tronco alto'],
+  k:[S({ax:126,sh:268,th:290,th2:248,sh2:250,hr:[12,14],eb:-1,d:900,hold:150}),S({ax:126,sh:262,th:8,tr:88,th2:262,sh2:185,hr:[12,14],eb:-1,d:1000,hold:150})]},
+ corrida:{cues:['Tronco alto e levemente inclinado à frente','Pé aterrissa embaixo do corpo, passada curta e leve','Braços soltos a ~90°, balançando para frente e para trás'],k:run()},
+ skipping:{cues:['Joelho alto, até a altura do quadril','Apoio na ponta do pé, ritmo rápido','Braços acompanham, opostos às pernas'],
+  k:[{anchor:'hip',ax:100,ay:54,tr:90,th:0,sh:270,th2:270,sh2:270,ua:230,fa:280,ua2:310,fa2:40,d:280},{anchor:'hip',ax:100,ay:54,tr:90,th:270,sh:270,th2:0,sh2:270,ua:310,fa:40,ua2:230,fa2:280,d:280}]},
+ bike:{s:[{t:'bike'}],cues:['Selim na altura do quadril: joelho quase estendido embaixo','Tronco levemente inclinado, ombros soltos','Pedale redondo, mantendo a cadência pedida'],
+  k:[0,90,180,270].map(a=>({anchor:'hip',ax:90,ay:62,tr:64,hand:[143,64],eb:1,foot:[100+14*Math.cos(a*Math.PI/180),118-14*Math.sin(a*Math.PI/180)],foot2:[100-14*Math.cos(a*Math.PI/180),118+14*Math.sin(a*Math.PI/180)],d:220}))},
+ remo:{s:[{t:'rower'}],cues:['Ordem na puxada: pernas, depois tronco, depois braços','Na volta: braços, tronco e só então dobre as pernas','Costas retas; o tronco vai de ~1h a ~11h do relógio'],
+  k:[{anchor:'hip',ax:86,ay:124,tr:68,foot:[150,126],hr:[52,30],eb:-1,d:800,hold:80},{anchor:'hip',ax:52,ay:124,tr:104,foot:[150,126],hr:[16,22],eb:-1,d:700,hold:150}]},
+ /* ---------- mobilidade ---------- */
+ tornozelo:{s:[{t:'wall',x:176}],cues:['Pé da frente a um palmo da parede','Leve o joelho em direção à parede sem tirar o calcanhar do chão','Volte e repita; troque de lado'],
+  k:[S({ax:146,sh:268,th:4,tr:92,th2:262,sh2:180,hr:[26,4],eb:-1,ay:142,d:800,hold:100}),S({ax:146,sh:236,th:6,tr:92,th2:262,sh2:180,hr:[26,4],eb:-1,d:800,hold:200})]},
+ agachpausa:{cues:['Desça no agachamento mais profundo que conseguir','Calcanhares no chão, use os cotovelos para abrir os joelhos','Segure alguns segundos e respire'],
+  k:[S({ax:105,ua:350,fa:350,d:900,hold:100}),S({ax:105,sh:238,th:20,tr:72,hr:[14,26],eb:-1,d:1100,hold:900})]},
+ quadril9090:{cues:['Sentado, as duas pernas dobradas a 90°','Gire os joelhos para o outro lado mantendo o tronco alto','Vá e volte devagar'],
+  k:[{anchor:'hip',ax:100,ay:132,tr:92,th:350,sh:290,th2:200,sh2:260,ua:300,fa:300,d:900,hold:200},{anchor:'hip',ax:100,ay:132,tr:88,th:200,sh:260,th2:350,sh2:290,ua:300,fa:300,d:900,hold:200}]},
+ balanco:{s:[{t:'wall',x:52}],cues:['Apoie a mão na parede','Balance a perna para frente e para trás, solta','Aumente a amplitude aos poucos; troque de lado'],
+  k:[S({ax:100,ua:200,fa:180,th2:320,sh2:320,d:600}),S({ax:100,ua:200,fa:180,th2:235,sh2:235,d:600})]},
+ ponte:{cues:['Deitado, joelhos dobrados e pés no chão','Suba o quadril contraindo o glúteo','Desça vértebra por vértebra'],
+  k:[SUP({ax:110,ay:134,foot:[142,142],ua:350,fa:0,d:900,hold:150}),SUP({ax:112,ay:112,tr:200,foot:[142,142],ua:345,fa:0,d:900,hold:400})]},
+ rotacao:{cues:['Em quatro apoios','Leve um braço para o teto acompanhando com o olhar','Depois passe o braço por baixo do corpo; troque de lado'],
+  k:[Q({ua:90,fa:90,hand:null,hand2:[126,142],d:900,hold:200}),Q({ua:200,fa:190,hand:null,hand2:[126,142],d:900,hold:200})]},
+ gatovaca:{cues:['Em quatro apoios, mãos sob os ombros','Arredonde as costas olhando para o umbigo','Depois afunde a coluna olhando à frente'],
+  k:[Q({tr:12,hd:-45,d:1000,hold:200}),Q({tr:-8,hd:15,d:1000,hold:200})]},
+ circulos:{cues:['Braços estendidos','Faça círculos grandes e lentos','Inverta o sentido na metade'],
+  k:[S({ua:270,fa:270,d:350}),S({ua:0,fa:0,d:350}),S({ua:90,fa:90,d:350}),S({ua:180,fa:180,d:350})]},
+ escapular:{cues:['Na posição alta da flexão, braços estendidos','Junte as escápulas deixando o peito descer um pouco','Afaste as escápulas empurrando o chão'],
+  k:[PL(23,{hand:[152,142],eb:-1,d:600}),PL(21,{hand:[152,142],eb:-1,d:600})]},
+ ytw:{cues:['Em pé, tronco levemente inclinado','Faça Y (braços para cima), T (para os lados) e W (cotovelos para baixo)','Aperte as escápulas em cada posição'],
+  k:[S({tr:80,ua:120,fa:120,d:600,hold:300}),S({tr:80,ua:10,fa:10,ua2:170,fa2:170,d:600,hold:300}),S({tr:80,ua:230,fa:110,d:600,hold:300})]},
+ agachrot:{cues:['No agachamento profundo, mãos no chão','Leve um braço para o teto girando o tronco','Volte e troque de lado'],
+  k:[S({ax:105,sh:238,th:20,tr:60,ua:290,fa:290,ua2:290,fa2:290,d:800,hold:150}),S({ax:105,sh:238,th:20,tr:66,ua:95,fa:95,ua2:290,fa2:290,d:800,hold:300})]},
+ passadarot:{cues:['Passo largo à frente','Mão do lado da perna de trás no chão; a outra sobe girando o tronco','Volte e troque de lado'],
+  k:[S({ax:140,sh:262,th:8,tr:60,th2:200,sh2:200,ua:290,fa:290,d:800,hold:150}),S({ax:140,sh:262,th:8,tr:62,th2:200,sh2:200,ua:95,fa:95,ua2:290,fa2:290,d:800,hold:300})]},
+ /* ---------- alongamento ---------- */
+ flexorquadril:{cues:['Ajoelhado, uma perna à frente','Contraia o glúteo da perna de trás e leve o quadril à frente','Segure 30–60 s e troque'],
+  k:[S({ax:140,sh:266,th:6,tr:92,th2:262,sh2:180,ua:300,fa:120,d:1200,hold:400}),S({ax:146,sh:262,th:4,tr:96,th2:258,sh2:180,ua:300,fa:120,d:1200,hold:400})]},
+ posterior:{cues:['Calcanhar da frente no chão, perna estendida','Incline o tronco à frente com a coluna reta','Sinta alongar atrás da coxa; segure e troque'],
+  k:[S({ax:90,sh:272,th:262,th2:300,sh2:300,tr:60,ua:300,fa:300,d:1500,hold:300}),S({ax:90,sh:272,th:262,th2:300,sh2:300,tr:52,ua:300,fa:300,d:1500,hold:300})]},
+ figura4:{cues:['Deitado, tornozelo sobre o joelho oposto','Puxe a perna de baixo em direção ao peito','Segure sentindo o glúteo; troque de lado'],
+  k:[SUP({th:75,sh:5,th2:40,sh2:350,ua:45,fa:20,d:1500,hold:300}),SUP({th:85,sh:10,th2:55,sh2:355,ua:55,fa:25,d:1500,hold:300})]},
+ peitoral:{s:[{t:'wall',x:58}],cues:['Antebraço apoiado na parede na altura do ombro','Gire o tronco para o lado oposto','Segure sentindo o peito alongar; troque'],
+  k:[S({ax:96,ua:180,fa:180,d:1400,hold:300}),S({ax:98,tr:86,ua:178,fa:178,d:1400,hold:300})]},
+ crianca:{cues:['Ajoelhado, sente sobre os calcanhares','Estenda os braços à frente no chão','Relaxe as costas e respire fundo'],
+  k:[{anchor:'hip',ax:80,ay:118,th:330,sh:180,tr:348,ua:2,fa:0,hd:-10,d:1600,hold:300},{anchor:'hip',ax:78,ay:120,th:332,sh:180,tr:344,ua:0,fa:0,hd:-10,d:1600,hold:300}]},
+ ombrotriceps:{cues:['Leve uma mão às costas por cima do ombro','Com a outra mão, puxe o cotovelo suavemente','Segure e troque de lado'],
+  k:[S({ua:98,fa:250,ua2:70,fa2:110,d:1400,hold:300}),S({ua:102,fa:252,ua2:72,fa2:110,d:1400,hold:300})]},
+ /* ---------- pilates ---------- */
+ hundred:{cues:['Cabeça e ombros fora do chão, pernas estendidas no alto','Braços bombeando para cima e para baixo','Inspire em 5 bombeadas, expire em 5'],
+  k:[SUP({tr:164,th:40,sh:40,ua:352,fa:352,d:220}),SUP({tr:164,th:40,sh:40,ua:4,fa:4,d:220})]},
+ rollup:{cues:['Deitado, braços acima da cabeça','Enrole a coluna subindo vértebra por vértebra','Alcance os pés e desça enrolando devagar'],
+  k:[SUP({tr:180,ua:172,fa:172,d:1300,hold:200}),SUP({tr:85,ua:30,fa:30,d:900}),SUP({tr:35,ua:5,fa:0,d:900,hold:300})]},
+ circperna:{cues:['Deitado, uma perna estendida para o teto','Desenhe círculos com a perna, quadril estável','Troque o sentido e depois a perna'],
+  k:[SUP({th:80,sh:80,ua:350,fa:0,d:400}),SUP({th:95,sh:95,ua:350,fa:0,d:400}),SUP({th:105,sh:105,ua:350,fa:0,d:400}),SUP({th:88,sh:88,ua:350,fa:0,d:400})]},
+ rolando:{cues:['Sentado, abrace as canelas em bola','Role para trás até as escápulas','Volte e equilibre sem tocar os pés no chão'],
+  k:[{anchor:'hip',ax:100,ay:132,tr:112,th:62,sh:300,hr:[30,8],eb:-1,d:700,hold:200},{anchor:'hip',ax:104,ay:128,tr:160,th:102,sh:28,hr:[34,-16],eb:-1,d:700,hold:100}]},
+ umaperna:{cues:['Cabeça e ombros elevados','Puxe um joelho ao peito e estenda a outra perna','Troque as pernas no ritmo da respiração'],
+  k:[SUP({tr:164,th:28,sh:28,th2:75,sh2:340,ua:45,fa:20,d:500}),SUP({tr:164,th:75,sh:340,th2:28,sh2:28,ua:45,fa:20,d:500})]},
+ duaspernas:{cues:['Comece em bola, abraçando os joelhos','Estenda braços e pernas ao mesmo tempo','Circule os braços e volte à bola'],
+  k:[SUP({tr:162,th:78,sh:335,ua:45,fa:15,d:800,hold:150}),SUP({tr:162,th:35,sh:35,ua:160,fa:160,d:800,hold:250})]},
+ spine:{cues:['Sentado, pernas estendidas e afastadas','Enrole a coluna para a frente, braços alcançando','Volte empilhando as vértebras'],
+  k:[{anchor:'hip',ax:80,ay:132,tr:90,th:0,sh:0,ua:0,fa:0,d:1100,hold:250},{anchor:'hip',ax:80,ay:132,tr:42,th:0,sh:0,ua:350,fa:350,hd:-30,d:1100,hold:300}]},
+ ponteombro:{cues:['Ponte com o quadril alto','Estenda uma perna para o teto e desça','Mantenha o quadril parado; troque a perna'],
+  k:[SUP({ax:112,ay:112,tr:200,foot:[142,142],th2:95,sh2:95,ua:345,fa:0,d:800,hold:150}),SUP({ax:112,ay:112,tr:200,foot:[142,142],th2:20,sh2:20,ua:345,fa:0,d:800,hold:150})]},
+ chutes:{cues:['Deitado de lado, cabeça apoiada','Leve a perna de cima à frente e depois para trás','Tronco parado, movimento só do quadril'],
+  k:[SUP({tr:178,th:30,sh:30,th2:0,sh2:0,ua:160,fa:20,d:600}),SUP({tr:178,th:345,sh:345,th2:0,sh2:0,ua:160,fa:20,d:600})]},
+ swimming:{cues:['De bruços, braços estendidos à frente','Eleve braço e perna opostos alternando rápido','Pescoço longo, olhar para o chão'],
+  k:[{anchor:'hip',ax:86,ay:132,tr:4,th:178,sh:178,th2:186,sh2:186,ua:10,fa:10,ua2:358,fa2:358,d:300},{anchor:'hip',ax:86,ay:132,tr:4,th:186,sh:186,th2:178,sh2:178,ua:358,fa:358,ua2:10,fa2:10,d:300}]},
+ saw:{cues:['Sentado, pernas afastadas, braços abertos','Gire o tronco e leve a mão em direção ao pé oposto','Volte ao centro e troque de lado'],
+  k:[{anchor:'hip',ax:80,ay:132,tr:90,th:0,sh:0,ua:0,fa:0,ua2:180,fa2:180,d:900,hold:200},{anchor:'hip',ax:80,ay:132,tr:40,th:0,sh:0,ua:345,fa:345,ua2:150,fa2:150,d:900,hold:300}]}
+};
+return M;
+})();
+/* nome do passo/exercício → animação */
+var MOVEMAP=[[/kettlebell swing/i,'kbswing'],[/goblet/i,'goblet'],[/burpee/i,'burpee'],[/polichinelo|corrida parada/i,'polichinelo'],[/flexão pike/i,'pike'],[/flexão escapular/i,'escapular'],[/flexão de braço/i,'flexao'],[/thruster/i,'thruster'],[/carregada/i,'farmer'],[/afundo com kb/i,'afundokb'],[/remada curvada/i,'remada'],[/remada com kb|remada com kettlebell/i,'remadakb'],[/agachamento livre \(peso|agachamento livre$|agachamento livre ×/i,'agachpc'],
+ [/tornozelo/i,'tornozelo'],[/agachamento profundo com rota/i,'agachrot'],[/agachamento profundo/i,'agachpausa'],[/90\/90/,'quadril9090'],[/balanço de perna/i,'balanco'],[/ponte de glúteo/i,'ponte'],[/rotação torácica/i,'rotacao'],[/gato-vaca/i,'gatovaca'],[/círculos de braço/i,'circulos'],[/y-t-w/i,'ytw'],[/passada com rota/i,'passadarot'],
+ [/flexor do quadril/i,'flexorquadril'],[/posterior de coxa/i,'posterior'],[/figura 4/i,'figura4'],[/peitoral na parede/i,'peitoral'],[/postura da criança/i,'crianca'],[/ombro e tríceps/i,'ombrotriceps'],
+ [/^hundred/i,'hundred'],[/roll-up/i,'rollup'],[/círculos com uma perna/i,'circperna'],[/rolando como bola/i,'rolando'],[/alongamento de uma perna/i,'umaperna'],[/alongamento das duas pernas/i,'duaspernas'],[/spine stretch/i,'spine'],[/ponte de ombros/i,'ponteombro'],[/chutes laterais/i,'chutes'],[/swimming/i,'swimming'],[/prancha lateral/i,'pranchalat'],[/^saw/i,'saw'],
+ [/educativos|skipping/i,'skipping'],[/remo |remo$|remada firme|^remo/i,'remo'],[/bike|giro /i,'bike'],[/corrida|trote|longão|aceleração/i,'corrida']];
+function moveFor(name,sport){const n=String(name||'');for(const [re,k] of MOVEMAP)if(re.test(n))return k;
+ if(/^(Aquecimento leve|Desaquecimento leve|Recuperação leve|Tiro forte|Limiar|Sweet spot|Volta leve|Leve)/i.test(n)||/zona 2/i.test(n))return sport==='run'?'corrida':sport==='bike'?'bike':sport==='row'?'remo':null;
+ return null}
+
+</script>
+
 <script>
 {
 const C=CORE,$=s=>document.querySelector(s);
@@ -862,7 +1126,7 @@ function detailHTML(s){
  let h='';
  const lst=a=>C.flatten(a).filter((x,i,arr)=>arr.findIndex(y=>y.n===x.n)===i).map(x=>esc(x.n)).join(' · ');
  if(s.warm&&s.warm.length)h+=`<p style="margin:4px 0"><b>Aquecimento</b> <span class="mute">(≈ ${Math.round(C.stepsDur(s.warm)/60)} min)</span><br><span class="mute">${lst(s.warm)}</span></p>`;
- if(s.exercises&&s.exercises.length){h+='<ol>'+s.exercises.map(e=>`<li><b>${esc(e.name)}</b> <span class="mute">${e.sets} × ${e.reps[0]}–${e.reps[1]}${e.time?' s':''} · RIR ${e.rir} · descanso ${C.fmt(e.rest)}</span></li>`).join('')+'</ol>'}
+ if(s.exercises&&s.exercises.length){h+='<ol>'+s.exercises.map(e=>`<li><b>${esc(e.name)}</b> <span class="mute">${e.sets} × ${e.reps[0]}–${e.reps[1]}${e.time?' s':''} · RIR ${e.rir} · descanso ${C.fmt(e.rest)}</span>${MOVES[e.id]?` <button type="button" class="howbtn" data-how="${e.id}" data-title="${esc(e.name)}">▶ Como fazer</button>`:''}</li>`).join('')+'</ol>'}
  if(s.steps&&s.steps.length){if(s.metTitle)h+=`<b>${esc(s.metTitle)}</b>`;h+='<ul>'+s.steps.map(x=>x.rep?`<li><b>${x.rep}×</b> ${x.s.map(stepLine).join(' + ')}</li>`:`<li>${stepLine(x)}${x.amrap&&x.info?`<br><span class="mute">${esc(x.info).replace(/\n/g,' · ')}</span>`:''}</li>`).join('')+'</ul>'}
  if(s.cool&&s.cool.length)h+=`<p style="margin:4px 0"><b>Volta à calma</b> <span class="mute">(opcional, ≈ ${Math.round(C.stepsDur(s.cool)/60)} min)</span><br><span class="mute">${lst(s.cool)}</span></p>`;
  h+=`<p class="mute" style="margin:6px 0 0">${esc(s.why||'')}</p>`;
@@ -921,6 +1185,20 @@ function editDay(wd){
  draw();
 }
 function commitProfile(msg){S.updatedAt=Date.now();delete S.fresh;saveLocal();pushProfile();closeModal();renderAll();if(msg)toast(msg)}
+
+/* ---------- como fazer ---------- */
+let howRAF=null;
+function cssColor(v){const sp=document.createElement('span');sp.style.color=`var(${v})`;document.body.appendChild(sp);const c=getComputedStyle(sp).color;sp.remove();return c}
+function howTo(key,title){
+ const mv=MOVES[key];if(!mv)return;
+ const q=encodeURIComponent(title+' como fazer');
+ modal(`<h3>${esc(title)}</h3><svg class="howsvg" viewBox="-7 -64 214 214" role="img" aria-label="Animação: ${esc(title)}"></svg><ol class="cues">${mv.cues.map(c=>`<li>${esc(c)}</li>`).join('')}</ol><div class="acts"><a class="btn" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">Ver vídeo no YouTube</a><button class="btn pri" id="howOk">Fechar</button></div><p class="small mute" style="margin:8px 0 0">O vídeo abre fora do app e precisa de internet.</p>`);
+ const svg=$('#dlg .howsvg'),ink=cssColor('--ink'),acc=cssColor('--red'),t0=performance.now();
+ cancelAnimationFrame(howRAF);
+ const loop=t=>{if($('#modal').hidden||!svg.isConnected)return;svg.innerHTML=ANIM.frame(mv,t-t0,ink,acc);howRAF=requestAnimationFrame(loop)};howRAF=requestAnimationFrame(loop);
+ $('#howOk').onclick=closeModal;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-how]');if(!b)return;e.preventDefault();e.stopPropagation();howTo(b.dataset.how,b.dataset.title||'')},true);
 
 /* ---------- glossário ---------- */
 const GLOSS={
@@ -1011,24 +1289,24 @@ function renderWk(){
  const s=W.sess;let h=`<div class="sndrow"><button class="btn sm ghost" id="sndBtn">${SNDL[SND]}</button></div>`;
  if(W.flat.length)h+=stepperHTML();
  if(s.exercises&&s.exercises.length){
-  h+=s.exercises.map((e,i)=>{const x=W.ex[i];return `<div class="ex${W.active===i?' act':''}" data-i="${i}"><div class="h"><div><h3>${esc(e.name)}</h3><div class="rx">${gl(`${e.sets} × ${e.reps[0]}–${e.reps[1]}${e.time?' s':' reps'} · RIR ${e.rir} · descanso ${C.fmt(e.rest)}`)}</div></div><div class="et" data-et="${i}">${C.fmt(exTime(i)/1000)}</div></div>${x.sg.text?`<div class="sug">${esc(x.sg.text)}</div>`:''}<div class="sethd"><span>#</span><span>kg</span><span>${e.time?'seg':'reps'}</span><span>${gl('RIR')}</span><span></span></div><div class="sets">${x.sets.map((st,j)=>`<div class="set${st.done?' done':''}" data-i="${i}" data-j="${j}"><span class="i">${j+1}</span><input inputmode="decimal" aria-label="Carga em kg, série ${j+1}" data-f="kg" value="${esc(st.kg)}" placeholder="${e.bw?'corpo':'kg'}"><input inputmode="numeric" aria-label="Repetições, série ${j+1}" data-f="reps" value="${esc(st.reps)}" placeholder="${e.reps[0]}–${e.reps[1]}"><select data-f="rir" aria-label="RIR, série ${j+1}">${[0,1,2,3,4,5].map(v=>`<option${String(v)===st.rir?' selected':''}>${v}</option>`).join('')}</select><button class="ck" aria-label="Concluir série ${j+1}">${st.done?'✓':'○'}</button></div>`).join('')}</div></div>`}).join('');
+  h+=s.exercises.map((e,i)=>{const x=W.ex[i];return `<div class="ex${W.active===i?' act':''}" data-i="${i}"><div class="h"><div><h3>${esc(e.name)}</h3><div class="rx">${gl(`${e.sets} × ${e.reps[0]}–${e.reps[1]}${e.time?' s':' reps'} · RIR ${e.rir} · descanso ${C.fmt(e.rest)}`)}</div>${MOVES[e.id]?`<button type="button" class="howbtn" data-how="${e.id}" data-title="${esc(e.name)}">▶ Como fazer</button>`:''}</div><div class="et" data-et="${i}">${C.fmt(exTime(i)/1000)}</div></div>${x.sg.text?`<div class="sug">${esc(x.sg.text)}</div>`:''}<div class="sethd"><span>#</span><span>kg</span><span>${e.time?'seg':'reps'}</span><span>${gl('RIR')}</span><span></span></div><div class="sets">${x.sets.map((st,j)=>`<div class="set${st.done?' done':''}" data-i="${i}" data-j="${j}"><span class="i">${j+1}</span><input inputmode="decimal" aria-label="Carga em kg, série ${j+1}" data-f="kg" value="${esc(st.kg)}" placeholder="${e.bw?'corpo':'kg'}"><input inputmode="numeric" aria-label="Repetições, série ${j+1}" data-f="reps" value="${esc(st.reps)}" placeholder="${e.reps[0]}–${e.reps[1]}"><select data-f="rir" aria-label="RIR, série ${j+1}">${[0,1,2,3,4,5].map(v=>`<option${String(v)===st.rir?' selected':''}>${v}</option>`).join('')}</select><button class="ck" aria-label="Concluir série ${j+1}">${st.done?'✓':'○'}</button></div>`).join('')}</div></div>`}).join('');
  }
  h+=`<p class="mute small">${esc(s.why||'')}</p>`;
  $('#wkBody').innerHTML=h;
  updateStepper();
 }
 function stepperHTML(){
- return `<div class="stepper" id="stp"><div class="small mute" id="stpRound"></div><div class="cur" id="stpCur"></div><div class="info" id="stpInfo"></div><div class="big" id="stpBig">0:00</div><div class="pbar"><i id="stpBar"></i></div><div class="rounds" id="stpRounds" hidden><button class="btn" id="rdMinus" aria-label="Menos uma rodada">−</button><div><div class="num" id="rdN">0</div><div class="small mute">rodadas</div></div><button class="btn pri" id="rdPlus">+1 rodada</button></div><div class="ctr"><button class="btn" id="stpPrev">◂ Voltar</button><button class="btn pri" id="stpGo">Iniciar</button><button class="btn" id="stpNext">Pular ▸</button></div><div class="nx" id="stpNx"></div></div><details><summary class="small" style="cursor:pointer">Todos os passos (${W.flat.length})</summary><ul class="steplist" id="stpList"></ul></details>`;
+ return `<div class="stepper" id="stp"><div class="small mute" id="stpRound"></div><div class="cur" id="stpCur"></div><div class="info" id="stpInfo"></div><button type="button" class="howbtn" id="stpHow" hidden>▶ Como fazer</button><div class="big" id="stpBig">0:00</div><div class="pbar"><i id="stpBar"></i></div><div class="rounds" id="stpRounds" hidden><button class="btn" id="rdMinus" aria-label="Menos uma rodada">−</button><div><div class="num" id="rdN">0</div><div class="small mute">rodadas</div></div><button class="btn pri" id="rdPlus">+1 rodada</button></div><div class="ctr"><button class="btn" id="stpPrev">◂ Voltar</button><button class="btn pri" id="stpGo">Iniciar</button><button class="btn" id="stpNext">Pular ▸</button></div><div class="nx" id="stpNx"></div></div><details><summary class="small" style="cursor:pointer">Todos os passos (${W.flat.length})</summary><ul class="steplist" id="stpList"></ul></details>`;
 }
 function stepEl(){return W.stepAcc+(W.stepSince!=null?vnow()-W.stepSince:0)}
 function updateStepper(){
  if(!W||!W.flat.length||!$('#stp'))return;
  const x=W.flat[W.cur];const hasEx=!!(W.sess.exercises&&W.sess.exercises.length);
- $('#stp').classList.toggle('mini',hasEx&&(!x||(!!x.hold&&!W.running&&!W.stepAcc)));if(!x){$('#stpCur').textContent='Bloco concluído';$('#stpBig').textContent='✓';$('#stpInfo').textContent='Toque em Finalizar para salvar o treino.';$('#stpGo').hidden=true;$('#stpRound').textContent='';$('#stpNx').textContent='';$('#stpBar').style.width='100%';return}
+ $('#stp').classList.toggle('mini',hasEx&&(!x||(!!x.hold&&!W.running&&!W.stepAcc)));if(!x){$('#stpHow').hidden=true;$('#stpCur').textContent='Bloco concluído';$('#stpBig').textContent='✓';$('#stpInfo').textContent='Toque em Finalizar para salvar o treino.';$('#stpGo').hidden=true;$('#stpRound').textContent='';$('#stpNx').textContent='';$('#stpBar').style.width='100%';return}
  $('#stpGo').hidden=false;
  const el=stepEl()/1000;
  $('#stpRound').textContent=`${x.sec?x.sec+' · ':''}passo ${W.cur+1} de ${W.flat.length}${x.round?' · rodada '+x.round:''}`;
- $('#stpCur').innerHTML=gl(esc(x.n));
+ $('#stpCur').innerHTML=gl(esc(x.n));{const mk=moveFor(x.n,W.sess.sport),hb=$('#stpHow');hb.hidden=!mk;if(mk){hb.dataset.how=mk;hb.dataset.title=x.n.replace(/^(Min \d+: |Estação \d+: )/,'').replace(/ \(.*$/,'')}}
  const tgt=x.p?`Ritmo alvo ${C.paceFmt(x.p[0])}–${C.paceFmt(x.p[1])}/km`:x.z?`Zona ${x.z} de frequência cardíaca`:'';
  $('#stpInfo').innerHTML=gl(esc([(!W.running&&!W.stepAcc&&x.hold)?x.hold:'',tgt,x.info].filter(Boolean).join('\n')));
  if(x.k==='t'){$('#stpBig').textContent=C.fmt(Math.ceil(x.v-el));$('#stpBar').style.width=Math.min(100,el/x.v*100)+'%'}
